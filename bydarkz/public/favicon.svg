@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="100%" height="100%">
+  <defs>
+    <style>
+      @import url('https://fonts.googleapis.com/css2?family=Pirata+One&amp;family=UnifrakturMaguntia&amp;display=swap');
+      .street-text {
+        font-family: 'Pirata One', 'UnifrakturMaguntia', 'Comic Sans MS', cursive, serif;
+        font-weight: 900;
+        letter-spacing: 2px;
+      }
+    </style>
+    <!-- Authentic pink-magenta to purple gradient from Dark-Photoroom.png -->
+    <linearGradient id="streetGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#5a00a8" />
+      <stop offset="25%" stop-color="#7a00c7" />
+      <stop offset="60%" stop-color="#c40085" />
+      <stop offset="85%" stop-color="#e6005c" />
+      <stop offset="100%" stop-color="#ff1a53" />
+    </linearGradient>
+
+    <!-- Drop shadow filter -->
+    <filter id="softShadow" x="-20%" y="-20%" width="150%" height="150%">
+      <feDropShadow dx="8" dy="12" stdDeviation="6" flood-color="#000000" flood-opacity="0.65" />
+      <feDropShadow dx="3" dy="4" stdDeviation="2" flood-color="#000000" flood-opacity="0.8" />
+    </filter>
+  </defs>
+
+  <!-- Slight rotation matching the original angle (-5deg) -->
+  <g transform="rotate(-6, 256, 256)">
+    <!-- Base text with drop shadow -->
+    <text 
+      x="50%" 
+      y="54%" 
+      text-anchor="middle" 
+      dominant-baseline="central" 
+      class="street-text" 
+      font-size="118" 
+      fill="url(#streetGrad)" 
+      filter="url(#softShadow)"
+    >
+      STREET 'S
+    </text>
+  </g>
+</svg>
