@@ -1,0 +1,6 @@
+{
+  "name": "byDARK - Comic Video Editor Portfolio",
+  "description": "Portfólio de edição de vídeo de byDARK com estética autêntica de banda desenhada, retícula halftone, 8 quadros de vídeo e modo escuro.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
