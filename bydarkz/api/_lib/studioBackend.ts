@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
-import { DEFAULT_PORTFOLIO_DATA } from '../../src/data/portfolioData';
+import { DEFAULT_PORTFOLIO_DATA } from '../../src/data/portfolioData.js';
 
 export interface ApiRequest {
   method?: string;
@@ -122,6 +122,12 @@ function sha256Buffer(value: string): Buffer {
 
 function safeStringEqual(a: string, b: string): boolean {
   return crypto.timingSafeEqual(sha256Buffer(a), sha256Buffer(b));
+}
+
+function hashPassword(password: string, salt?: string): { salt: string; hash: string } {
+  const usedSalt = salt || crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(password, usedSalt, 64).toString('hex');
+  return { salt: usedSalt, hash: derived };
 }
 
 function verifyScryptPassword(password: string, salt: string, expectedHash: string): boolean {
@@ -482,7 +488,7 @@ export async function handleStudioStatus(req: ApiRequest, res: ApiResponse) {
 
   const configured = await isAdminConfigured();
   const cloudConfigured = Boolean(getSupabaseAdminAuthClient() || getSupabaseDataClient());
-  return res.status(200).json({ configured, setupLocked: true, cloudConfigured });
+  return res.status(200).json({ configured, cloudConfigured });
 }
 
 export async function handleStudioSetup(req: ApiRequest, res: ApiResponse) {
@@ -493,9 +499,80 @@ export async function handleStudioSetup(req: ApiRequest, res: ApiResponse) {
     return res.status(405).json({ error: 'Método não permitido.' });
   }
 
-  return res.status(403).json({
-    error: 'A alteração ou criação de acesso pela interface foi bloqueada permanentemente.'
-  });
+  if (await isAdminConfigured()) {
+    return res.status(403).json({ error: 'Acesso já configurado no servidor.' });
+  }
+
+  const body = parseJsonBody(req);
+  const { username, password } = body;
+  if (typeof username !== 'string' || typeof password !== 'string') {
+    return res.status(400).json({ error: 'Usuário e senha são obrigatórios.' });
+  }
+
+  const cleanUser = username.trim().slice(0, 64);
+  if (cleanUser.length < 3 || password.length < 6) {
+    return res
+      .status(400)
+      .json({ error: 'Informe um usuário (mín. 3 caracteres) e senha (mín. 6 caracteres).' });
+  }
+
+  const { salt, hash } = hashPassword(password);
+  const createdAt = new Date().toISOString();
+  const dbAdminClient = getSupabaseAdminAuthClient();
+
+  if (dbAdminClient) {
+    const { error } = await dbAdminClient.from('studio_auth').insert({
+      id: 'primary',
+      username: cleanUser,
+      salt,
+      password_hash: hash,
+      created_at: createdAt
+    });
+
+    if (error) {
+      if (error.code === '23505') {
+        return res.status(403).json({ error: 'Acesso já configurado no banco.' });
+      }
+      console.error('Supabase studio_auth setup error:', error);
+      return res.status(500).json({
+        error:
+          'Não foi possível salvar o login no Supabase. Execute o script SQL atualizado (tabela studio_auth) na aba Nuvem & Vercel.'
+      });
+    }
+
+    const token = issueSessionToken(cleanUser);
+    return res.status(201).json({ token, username: cleanUser });
+  }
+
+  if (isServerlessReadOnly()) {
+    return res.status(503).json({
+      error:
+        'Configure SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY nas variáveis de ambiente da Vercel para salvar o login no banco.'
+    });
+  }
+
+  const record: StoredAdminAuth = {
+    username: cleanUser,
+    salt,
+    passwordHash: hash,
+    createdAt
+  };
+
+  try {
+    fs.writeFileSync(ADMIN_AUTH_FILE, JSON.stringify(record, null, 2), {
+      encoding: 'utf-8',
+      flag: 'wx'
+    });
+  } catch (err: any) {
+    if (err?.code === 'EEXIST') {
+      return res.status(403).json({ error: 'Acesso já configurado no servidor.' });
+    }
+    console.error('Failed to initialize local auth record:', err);
+    return res.status(500).json({ error: 'Erro ao configurar acesso no servidor.' });
+  }
+
+  const token = issueSessionToken(cleanUser);
+  return res.status(201).json({ token, username: cleanUser });
 }
 
 export async function handleStudioLogin(req: ApiRequest, res: ApiResponse) {
@@ -527,9 +604,7 @@ export async function handleStudioLogin(req: ApiRequest, res: ApiResponse) {
     });
   }
 
-  const claimed =
-    (!isServerlessReadOnly() ? getLocalClaimedAdminAuth() : null) ||
-    (await getDbClaimedAdminAuth());
+  const claimed = (await getDbClaimedAdminAuth()) || (!isServerlessReadOnly() ? getLocalClaimedAdminAuth() : null);
   if (!claimed) {
     return res.status(412).json({ error: 'Credenciais ainda não configuradas.' });
   }
